@@ -23,6 +23,12 @@ from src.evaluation import (
     run_benchmark_suite,
 )
 from src.face_matcher import FaceMatcher, classify_similarity_status
+from src.social_platforms import (
+    _is_scannable_social_post_url,
+    detect_platform,
+    scan_local_media_files,
+    search_social_via_serper,
+)
 from src.video_io import inspect_video_file
 
 
@@ -122,3 +128,73 @@ def test_adaptive_sampling_and_benchmark_suite(tmp_path: Path) -> None:
     rep = json.loads(export_experiment_json(p1_run, metrics=p1_metrics))
     assert "reproducibility" in rep
     assert "processing_stats" in rep
+
+
+def test_detect_platform_and_archive_scan(tmp_path: Path) -> None:
+    assert detect_platform("https://x.com/user/status/123") == "X (Twitter)"
+    assert detect_platform("https://www.instagram.com/reel/abc/") == "Instagram"
+    assert detect_platform("https://www.tiktok.com/@u/video/1") == "TikTok"
+    assert detect_platform("https://www.reddit.com/r/pics/comments/1") == "Reddit"
+
+    import io
+    import zipfile
+
+    zip_buf = io.BytesIO()
+    img_buf = io.BytesIO()
+    Image.new("RGB", (128, 128), color=(200, 200, 200)).save(img_buf, format="PNG")
+    with zipfile.ZipFile(zip_buf, "w") as zf:
+        zf.writestr("posts/photo1.png", img_buf.getvalue())
+    zip_buf.seek(0)
+
+    class _FakeUpload:
+        name = "export.zip"
+
+        def getbuffer(self) -> memoryview:
+            return memoryview(zip_buf.getvalue())
+
+    matcher = FaceMatcher(device="cpu")
+    dummy_ref = np.ones((1, 512), dtype=np.float32)
+    dummy_ref /= np.linalg.norm(dummy_ref)
+
+    res = scan_local_media_files([_FakeUpload()], matcher, dummy_ref)
+    assert len(res) == 1
+    assert res[0].candidate.platform == "Archive / Local Media"
+    assert res[0].matched is False
+
+
+def test_search_social_via_serper_mocked(monkeypatch) -> None:
+    calls = []
+
+    class _FakeResp:
+        ok = True
+        status_code = 200
+
+        def json(self) -> dict:
+            return {"organic": [{"link": "https://x.com/user/status/123/photo.jpg"}]}
+
+    def _fake_post(url, headers=None, json=None, timeout=None):
+        calls.append({"url": url, "headers": headers, "json": json})
+        return _FakeResp()
+
+    monkeypatch.setattr("src.social_platforms.requests.post", _fake_post)
+    results = search_social_via_serper(
+        "keynote",
+        platforms=["Instagram", "X (Twitter)"],
+        api_key="test-key",
+        max_results=5,
+    )
+    assert any(c["url"] == "https://google.serper.dev/search" for c in calls)
+    assert any(c["url"] == "https://google.serper.dev/images" for c in calls)
+    assert all("site:" not in c["json"]["q"] for c in calls)
+    assert any("keynote" in c["json"]["q"] for c in calls)
+    assert len(results) == 1
+    assert results[0].platform == "X (Twitter)"
+
+
+def test_is_scannable_social_post_url() -> None:
+    assert _is_scannable_social_post_url("https://www.instagram.com/reel/DSR5pM7kf78/") is True
+    assert _is_scannable_social_post_url("https://www.instagram.com/p/DU2mv8BEp68/") is True
+    assert _is_scannable_social_post_url("https://www.instagram.com/varanasi_soumya/") is False
+    assert _is_scannable_social_post_url("https://x.com/user/status/1989727044578738219") is True
+    assert _is_scannable_social_post_url("https://x.com/hashtag/VARANASI") is False
+    assert _is_scannable_social_post_url("https://x.com/ssrajamouli/with_replies") is False

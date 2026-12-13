@@ -13,7 +13,7 @@ import yt_dlp
 
 @dataclass(frozen=True)
 class VideoCandidate:
-    """Metadata for a YouTube video, Short, or Community Post to scan."""
+    """Metadata for a YouTube or social media video, Short, or image post to scan."""
 
     video_id: str
     title: str
@@ -22,6 +22,7 @@ class VideoCandidate:
     duration_seconds: Optional[int]
     thumbnail_url: Optional[str]
     content_type: str = "video"  # "video", "short", or "post_image"
+    platform: str = "YouTube"
 
 
 class RestrictedVideoError(Exception):

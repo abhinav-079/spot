@@ -227,11 +227,16 @@ def scan_candidates(
                         candidate.video_id,
                         max_duration_seconds=max_video_seconds,
                     )
+                    # Sample short-form clips (Reels/Shorts/TikToks) more densely to catch quick cuts.
+                    is_short_clip = candidate.content_type == "short" or (
+                        candidate.duration_seconds is not None and candidate.duration_seconds <= 60
+                    )
+                    effective_interval = min(sample_interval_sec, 0.5) if is_short_clip else sample_interval_sec
                     appearances = scan_video_file(
                         downloaded_file,
                         matcher=matcher,
                         reference_embeddings=reference_embeddings,
-                        sample_interval_sec=sample_interval_sec,
+                        sample_interval_sec=effective_interval,
                         threshold=threshold,
                         max_duration_sec=float(max_video_seconds) if max_video_seconds else None,
                     )
@@ -272,6 +277,7 @@ def export_results_json(results: List[VideoScanResult]) -> str:
         payload.append(
             {
                 "video_id": cand.video_id,
+                "platform": cand.platform,
                 "content_type": cand.content_type,
                 "title": cand.title,
                 "channel": cand.channel,

@@ -59,12 +59,12 @@ def classify_similarity_status(
 class FaceMatcher:
     """Extracts face embeddings and matches faces against reference photos."""
 
-    def __init__(self, device: Optional[str] = None, min_face_size: int = 40) -> None:
+    def __init__(self, device: Optional[str] = None, min_face_size: int = 24) -> None:
         self.device = torch.device(device or "cpu")
         self.mtcnn = MTCNN(
             keep_all=True,
             min_face_size=min_face_size,
-            thresholds=[0.6, 0.7, 0.7],
+            thresholds=[0.55, 0.65, 0.65],
             device=self.device,
         )
         self.resnet = InceptionResnetV1(pretrained="vggface2").eval().to(self.device)
@@ -76,9 +76,13 @@ class FaceMatcher:
         return vectors / norms
 
     def _embed_tensors(self, face_tensors: torch.Tensor) -> np.ndarray:
+        tensors = face_tensors.to(self.device)
+        flipped = torch.flip(tensors, dims=[3])
         with torch.no_grad():
-            embeddings = self.resnet(face_tensors.to(self.device)).cpu().numpy()
-        return self._l2_normalize(embeddings)
+            emb_orig = self.resnet(tensors).cpu().numpy()
+            emb_flip = self.resnet(flipped).cpu().numpy()
+        combined = self._l2_normalize(emb_orig) + self._l2_normalize(emb_flip)
+        return self._l2_normalize(combined)
 
     def build_reference_embeddings_with_report(
         self,
@@ -279,8 +283,8 @@ class FaceMatcher:
         self,
         image: Image.Image,
         reference_embeddings: np.ndarray,
-        similarity_threshold: float = 0.62,
-        min_detection_prob: float = 0.90,
+        similarity_threshold: float = 0.56,
+        min_detection_prob: float = 0.82,
     ) -> List[FaceMatch]:
         """Return only faces meeting or exceeding similarity_threshold."""
         all_faces = self.analyze_image_faces(
