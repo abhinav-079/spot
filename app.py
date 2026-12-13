@@ -1,6 +1,24 @@
 """Social Face Finder — Clean modular Streamlit entrypoint."""
 
+from pathlib import Path
+import os
+
 import streamlit as st
+
+
+def _load_dotenv() -> None:
+    env_path = Path(__file__).resolve().parent / ".env"
+    if not env_path.exists():
+        return
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        key, val = stripped.split("=", 1)
+        os.environ.setdefault(key.strip(), val.strip().strip('"').strip("'"))
+
+
+_load_dotenv()
 
 from src.ui.components import (
     render_multiplatform_view,

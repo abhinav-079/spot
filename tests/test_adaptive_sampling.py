@@ -23,6 +23,11 @@ from src.evaluation import (
     run_benchmark_suite,
 )
 from src.face_matcher import FaceMatcher, classify_similarity_status
+from src.rate_limiter import (
+    SerperQuotaExceededError,
+    consume_serper_quota,
+    get_serper_quota_status,
+)
 from src.social_platforms import (
     _is_scannable_social_post_url,
     detect_platform,
@@ -177,6 +182,7 @@ def test_search_social_via_serper_mocked(monkeypatch) -> None:
         return _FakeResp()
 
     monkeypatch.setattr("src.social_platforms.requests.post", _fake_post)
+    monkeypatch.setattr("src.social_platforms.consume_serper_quota", lambda calls=1: calls)
     results = search_social_via_serper(
         "keynote",
         platforms=["Instagram", "X (Twitter)"],
@@ -198,3 +204,22 @@ def test_is_scannable_social_post_url() -> None:
     assert _is_scannable_social_post_url("https://x.com/user/status/1989727044578738219") is True
     assert _is_scannable_social_post_url("https://x.com/hashtag/VARANASI") is False
     assert _is_scannable_social_post_url("https://x.com/ssrajamouli/with_replies") is False
+
+
+def test_serper_daily_quota_enforcement(tmp_path: Path, monkeypatch) -> None:
+    import pytest
+
+    quota_file = tmp_path / ".serper_quota.json"
+    monkeypatch.setenv("SERPER_DAILY_LIMIT", "2")
+
+    used, limit, exhausted = get_serper_quota_status(quota_file)
+    assert (used, limit, exhausted) == (0, 2, False)
+
+    assert consume_serper_quota(1, quota_file=quota_file) == 1
+    assert consume_serper_quota(1, quota_file=quota_file) == 2
+
+    _, _, exhausted_after = get_serper_quota_status(quota_file)
+    assert exhausted_after is True
+
+    with pytest.raises(SerperQuotaExceededError):
+        consume_serper_quota(1, quota_file=quota_file)

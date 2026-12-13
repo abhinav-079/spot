@@ -14,6 +14,7 @@ import requests
 import yt_dlp
 
 from src.face_matcher import FaceMatcher
+from src.rate_limiter import consume_serper_quota
 from src.scanner import (
     TimestampAppearance,
     VideoScanResult,
@@ -245,6 +246,7 @@ def search_social_via_serper(
         hint = platform_hints.get(plat, plat.lower())
         # Avoid `site:` operator because Serper free accounts reject `site:` queries.
         plain_query = f"{query.strip()} {hint}"
+        consume_serper_quota(1)
         resp = requests.post(
             "https://google.serper.dev/search",
             headers={
@@ -274,6 +276,7 @@ def search_social_via_serper(
 
         # Always query Serper Images too so photo posts on Instagram/X/TikTok are discovered directly.
         try:
+            consume_serper_quota(1)
             img_resp = requests.post(
                 "https://google.serper.dev/images",
                 headers={

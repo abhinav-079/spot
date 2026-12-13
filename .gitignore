@@ -4,6 +4,7 @@ __pycache__/
 *$py.class
 .pytest_cache/
 .env
+.serper_quota.json
 *.mp4
 *.mov
 *.avi

@@ -25,6 +25,7 @@ from src.evaluation import (
     run_benchmark_suite,
 )
 from src.face_matcher import FaceMatcher
+from src.rate_limiter import get_serper_quota_status
 from src.scanner import VideoScanResult, export_results_json, scan_candidates
 from src.snake_game import SNAKE_GAME_HTML
 from src.social_platforms import (
@@ -297,6 +298,16 @@ def render_youtube_view() -> None:
             _render_scan_results_panel(st.session_state["yt_last_results"], "youtube_face_report.json", "yt_dl")
 
 
+def _get_secret_or_env(name: str) -> str:
+    val = os.getenv(name, "")
+    if val:
+        return val
+    try:
+        return str(st.secrets.get(name, ""))
+    except Exception:
+        return ""
+
+
 def render_multiplatform_view() -> None:
     """Clean 2-column Multi-Platform & Archive workspace."""
     left, right = st.columns([1.05, 1.95], gap="large")
@@ -325,7 +336,9 @@ def render_multiplatform_view() -> None:
             x_token = ""
             archive_files = None
 
+            serper_exhausted = False
             if mode == "Keyword Search (Serper)":
+                used, limit, serper_exhausted = get_serper_quota_status()
                 serper_query = st.text_input("Keyword Query", placeholder="e.g. Tech keynote 2026", key="mp_sq")
                 serper_plats = st.multiselect(
                     "Platforms",
@@ -333,12 +346,21 @@ def render_multiplatform_view() -> None:
                     default=["Instagram", "X (Twitter)", "TikTok", "Reddit"],
                     key="mp_splats",
                 )
-                serper_key = st.text_input(
-                    "Serper API Key (serper.dev)",
-                    value=os.getenv("SERPER_API_KEY", ""),
-                    type="password",
-                    key="mp_skey",
-                )
+                serper_key = _get_secret_or_env("SERPER_API_KEY")
+                if not serper_key:
+                    serper_key = st.text_input(
+                        "Serper API Key (serper.dev)",
+                        value="",
+                        type="password",
+                        key="mp_skey",
+                    )
+                if serper_exhausted:
+                    st.error(
+                        f"Daily social media search limit ({limit:,}/day) reached. "
+                        "YouTube Search, Public Social URLs, and Archive scanning remain available."
+                    )
+                else:
+                    st.caption(f"Daily social search quota: {used:,} / {limit:,} used")
             elif mode == "Public Social URLs":
                 urls_input = st.text_area(
                     "Post / Reel / Tweet / Image URLs",
@@ -368,7 +390,7 @@ def render_multiplatform_view() -> None:
             ready = bool(
                 ref_images
                 and (
-                    (mode == "Keyword Search (Serper)" and serper_query.strip() and serper_key.strip())
+                    (mode == "Keyword Search (Serper)" and serper_query.strip() and serper_key.strip() and not serper_exhausted)
                     or (mode == "Public Social URLs" and urls_input.strip())
                     or (mode == "X (Twitter) API v2" and x_query.strip() and x_token.strip())
                     or (mode == "Exported Archive (.zip / Media)" and archive_files)
