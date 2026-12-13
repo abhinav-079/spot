@@ -1,4 +1,4 @@
-# Social Face Finder (YouTube)
+# Spot (YouTube)
 
 A computer vision web app where a user uploads reference photos of a person and scans YouTube (search queries, channels, playlists, or direct video URLs) to find videos and exact timestamps where that person appears.
 
