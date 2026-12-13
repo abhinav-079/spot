@@ -337,6 +337,7 @@ def render_multiplatform_view() -> None:
             archive_files = None
 
             serper_exhausted = False
+            quota_slot = None
             if mode == "Keyword Search (Serper)":
                 used, limit, serper_exhausted = get_serper_quota_status()
                 serper_query = st.text_input("Keyword Query", placeholder="e.g. Tech keynote 2026", key="mp_sq")
@@ -354,13 +355,16 @@ def render_multiplatform_view() -> None:
                         type="password",
                         key="mp_skey",
                     )
+                quota_slot = st.empty()
                 if serper_exhausted:
-                    st.error(
+                    quota_slot.error(
                         f"Daily social media search limit ({limit:,}/day) reached. "
                         "YouTube Search, Public Social URLs, and Archive scanning remain available."
                     )
                 else:
-                    st.caption(f"Daily social search quota: {used:,} / {limit:,} used")
+                    quota_slot.caption(
+                        f"Daily social search quota: {used:,} / {limit:,} used ({limit - used:,} remaining)"
+                    )
             elif mode == "Public Social URLs":
                 urls_input = st.text_area(
                     "Post / Reel / Tweet / Image URLs",
@@ -443,6 +447,14 @@ def render_multiplatform_view() -> None:
                             api_key=serper_key,
                             max_results=mp_max,
                         )
+                        if quota_slot is not None:
+                            u_now, lim_now, ex_now = get_serper_quota_status()
+                            if ex_now:
+                                quota_slot.error(f"Daily social media search limit ({lim_now:,}/day) reached.")
+                            else:
+                                quota_slot.caption(
+                                    f"Daily social search quota: {u_now:,} / {lim_now:,} used ({lim_now - u_now:,} remaining)"
+                                )
                     elif mode == "X (Twitter) API v2":
                         status_txt.caption("Searching X API v2...")
                         candidates = search_x_recent_media(x_query, x_token, max_results=mp_max)
